@@ -11,6 +11,7 @@ import {
   downloadUpdate,
   installUpdate,
   getUpdateConfig,
+  getUpdateState,
   setAutoUpdateEnabled
 } from '../services/updater.service'
 
@@ -129,6 +130,10 @@ export function registerAllHandlers(): void {
     return answerKeyService.createAnswerKey(data)
   })
 
+  ipcMain.handle('answerKeys:upsert', (_event, data) => {
+    return answerKeyService.upsertAnswerKey(data)
+  })
+
   ipcMain.handle('answerKeys:delete', (_event, id: string) => {
     return answerKeyService.deleteAnswerKey(id)
   })
@@ -189,6 +194,10 @@ export function registerAllHandlers(): void {
 
   ipcMain.handle('updater:getConfig', () => {
     return getUpdateConfig()
+  })
+
+  ipcMain.handle('updater:getState', () => {
+    return getUpdateState()
   })
 
   ipcMain.handle('updater:setEnabled', (_event, enabled: boolean) => {

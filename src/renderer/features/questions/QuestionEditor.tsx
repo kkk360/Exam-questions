@@ -17,12 +17,11 @@ import {
 } from 'antd'
 import { PlusOutlined, MinusCircleOutlined, ArrowLeftOutlined } from '@ant-design/icons'
 import { useQuestionStore } from '../../stores/questionStore'
-import { QUESTION_TYPE_LABELS } from '../../types'
+import { QUESTION_TYPE_LABELS, type AppConfig } from '../../types'
 import FormulaEditor from '../../components/FormulaEditor/FormulaEditor'
 
-const { TextArea } = Input
-
 const defaultOptionLabels = ['A', 'B', 'C', 'D']
+const subjects = ['数学', '物理', '化学', '生物', '语文', '英语', '历史', '地理', '政治']
 
 const QuestionEditor: React.FC = () => {
   const navigate = useNavigate()
@@ -32,11 +31,19 @@ const QuestionEditor: React.FC = () => {
   const [form] = Form.useForm()
   const [questionType, setQuestionType] = useState<string>('single_choice')
   const [saving, setSaving] = useState(false)
+  const [config, setConfig] = useState<AppConfig | null>(null)
   const isEdit = Boolean(id)
 
   useEffect(() => {
-    if (id) {
-      window.electron.questions.getById(id).then((q) => {
+    let cancelled = false
+    const load = async () => {
+      const appConfig = await window.electron.system.getConfig()
+      if (cancelled) return
+      setConfig(appConfig)
+
+      if (id) {
+        const q = await window.electron.questions.getById(id)
+        if (cancelled) return
         if (q) {
           form.setFieldsValue({
             type: q.type,
@@ -53,17 +60,22 @@ const QuestionEditor: React.FC = () => {
           })
           setQuestionType(q.type)
         }
-      })
-    } else {
-      form.setFieldsValue({
-        type: 'single_choice',
-        difficulty: 3,
-        score: 5,
-        options: defaultOptionLabels.map((label) => ({ label, content: '' })),
-        blankAnswers: ['']
-      })
+      } else {
+        form.setFieldsValue({
+          type: 'single_choice',
+          subject: appConfig.preferences.defaultSubject || undefined,
+          difficulty: appConfig.preferences.defaultDifficulty || 3,
+          score: 5,
+          options: defaultOptionLabels.map((label) => ({ label, content: '' })),
+          blankAnswers: ['']
+        })
+      }
     }
-  }, [id])
+    void load()
+    return () => {
+      cancelled = true
+    }
+  }, [form, id])
 
   const handleTypeChange = (type: string) => {
     setQuestionType(type)
@@ -83,19 +95,29 @@ const QuestionEditor: React.FC = () => {
       const values = await form.validateFields()
       setSaving(true)
 
+      const isChoice = values.type === 'single_choice' || values.type === 'multiple_choice'
+      const options = isChoice
+        ? (values.options || []).map((option: { content: string }, index: number) => ({
+            ...option,
+            label: String.fromCharCode(65 + index)
+          }))
+        : []
+
       const data = {
         type: values.type,
         subject: values.subject || '',
         chapter: values.chapter || '',
-        difficulty: values.difficulty || 3,
+        difficulty: values.difficulty ?? 3,
         content: values.content || '',
         contentImages: [],
-        options: values.options || [],
-        correctAnswer: values.correctAnswer || (values.type === 'multiple_choice' ? [] : ''),
-        blankAnswers: values.blankAnswers || [],
+        options,
+        correctAnswer: isChoice
+          ? values.correctAnswer || (values.type === 'multiple_choice' ? [] : '')
+          : '',
+        blankAnswers: values.type === 'fill_blank' ? values.blankAnswers || [] : [],
         explanation: values.explanation || '',
         tags: values.tags || [],
-        score: values.score || 0
+        score: values.score ?? 0
       }
 
       if (isEdit && id) {
@@ -104,6 +126,21 @@ const QuestionEditor: React.FC = () => {
       } else {
         await createQuestion(data)
         message.success('题目已创建')
+      }
+
+      if (config) {
+        const recentSubjects = values.subject
+          ? [
+              values.subject,
+              ...config.preferences.recentSubjects.filter((item) => item !== values.subject)
+            ].slice(0, 10)
+          : config.preferences.recentSubjects
+        const newTags = (values.tags || []) as string[]
+        const recentTags = [...new Set([...newTags, ...config.preferences.recentTags])].slice(0, 20)
+        const updated = await window.electron.system.updateConfig({
+          preferences: { ...config.preferences, recentSubjects, recentTags }
+        })
+        setConfig(updated)
       }
       navigate('/questions')
     } catch (e: any) {
@@ -143,15 +180,24 @@ const QuestionEditor: React.FC = () => {
                 rules={[{ required: true, message: '请输入题干' }]}
                 extra="支持 LaTeX 公式：$行内公式$ 或 $$块级公式$$"
               >
-                <TextArea
+                <FormulaEditor
                   rows={5}
                   placeholder="输入题干内容，支持 LaTeX 公式，如：计算 $\int_0^1 x^2 dx$ 的值"
+                  showPreview={config?.preferences.latexPreviewEnabled ?? true}
                 />
               </Form.Item>
 
               {(questionType === 'single_choice' || questionType === 'multiple_choice') && (
                 <>
-                  <Divider titlePlacement="left" plain style={{ borderColor: 'var(--border-color)', fontSize: 13, color: 'var(--text-secondary)' }}>
+                  <Divider
+                    titlePlacement="left"
+                    plain
+                    style={{
+                      borderColor: 'var(--border-color)',
+                      fontSize: 13,
+                      color: 'var(--text-secondary)'
+                    }}
+                  >
                     选项设置
                   </Divider>
                   <Form.List name="options">
@@ -255,7 +301,15 @@ const QuestionEditor: React.FC = () => {
 
               {questionType === 'fill_blank' && (
                 <>
-                  <Divider titlePlacement="left" plain style={{ borderColor: 'var(--border-color)', fontSize: 13, color: 'var(--text-secondary)' }}>
+                  <Divider
+                    titlePlacement="left"
+                    plain
+                    style={{
+                      borderColor: 'var(--border-color)',
+                      fontSize: 13,
+                      color: 'var(--text-secondary)'
+                    }}
+                  >
                     填空答案
                   </Divider>
                   <Form.List name="blankAnswers">
@@ -299,19 +353,35 @@ const QuestionEditor: React.FC = () => {
                 </>
               )}
 
-              <Divider titlePlacement="left" plain style={{ borderColor: 'var(--border-color)', fontSize: 13, color: 'var(--text-secondary)' }}>
+              <Divider
+                titlePlacement="left"
+                plain
+                style={{
+                  borderColor: 'var(--border-color)',
+                  fontSize: 13,
+                  color: 'var(--text-secondary)'
+                }}
+              >
                 解析
               </Divider>
 
               <Form.Item name="explanation" label="解析说明">
-                <FormulaEditor rows={4} placeholder="输入题目解析（可选）" />
+                <FormulaEditor
+                  rows={4}
+                  placeholder="输入题目解析（可选）"
+                  showPreview={config?.preferences.latexPreviewEnabled ?? true}
+                />
               </Form.Item>
             </Card>
           </Col>
 
           <Col span={8}>
             <Card title="题目属性" style={{ marginBottom: 16 }}>
-              <Form.Item name="type" label="题型" rules={[{ required: true, message: '请选择题型' }]}>
+              <Form.Item
+                name="type"
+                label="题型"
+                rules={[{ required: true, message: '请选择题型' }]}
+              >
                 <Radio.Group onChange={(e) => handleTypeChange(e.target.value)}>
                   <Space direction="vertical" size={8}>
                     {Object.entries(QUESTION_TYPE_LABELS).map(([key, label]) => (
@@ -329,16 +399,8 @@ const QuestionEditor: React.FC = () => {
                   allowClear
                   showSearch
                   options={[
-                    { value: '数学' },
-                    { value: '物理' },
-                    { value: '化学' },
-                    { value: '生物' },
-                    { value: '语文' },
-                    { value: '英语' },
-                    { value: '历史' },
-                    { value: '地理' },
-                    { value: '政治' }
-                  ]}
+                    ...new Set([...subjects, ...(config?.preferences.recentSubjects || [])])
+                  ].map((value) => ({ value }))}
                 />
               </Form.Item>
 
@@ -360,6 +422,7 @@ const QuestionEditor: React.FC = () => {
                   placeholder="输入标签后按回车"
                   style={{ width: '100%' }}
                   tokenSeparators={[',']}
+                  options={(config?.preferences.recentTags || []).map((value) => ({ value }))}
                 />
               </Form.Item>
             </Card>

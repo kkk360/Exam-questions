@@ -43,6 +43,7 @@ const electronAPI = {
   answerKeys: {
     list: () => ipcRenderer.invoke('answerKeys:list'),
     create: (data: any) => ipcRenderer.invoke('answerKeys:create', data),
+    upsert: (data: any) => ipcRenderer.invoke('answerKeys:upsert', data),
     delete: (id: string) => ipcRenderer.invoke('answerKeys:delete', id),
     exportPdf: (id: string, outputPath: string) =>
       ipcRenderer.invoke('answerKeys:exportPdf', id, outputPath)
@@ -59,27 +60,42 @@ const electronAPI = {
     download: () => ipcRenderer.invoke('updater:download'),
     install: () => ipcRenderer.invoke('updater:install'),
     getConfig: () => ipcRenderer.invoke('updater:getConfig'),
+    getState: () => ipcRenderer.invoke('updater:getState'),
     setEnabled: (enabled: boolean) => ipcRenderer.invoke('updater:setEnabled', enabled),
     onChecking: (cb: () => void) => {
-      ipcRenderer.on('updater:checking', () => cb())
+      const listener = () => cb()
+      ipcRenderer.on('updater:checking', listener)
+      return () => ipcRenderer.removeListener('updater:checking', listener)
     },
     onAvailable: (cb: (info: any) => void) => {
-      ipcRenderer.on('updater:available', (_e, info) => cb(info))
+      const listener = (_event: Electron.IpcRendererEvent, info: any) => cb(info)
+      ipcRenderer.on('updater:available', listener)
+      return () => ipcRenderer.removeListener('updater:available', listener)
     },
     onNotAvailable: (cb: () => void) => {
-      ipcRenderer.on('updater:not-available', () => cb())
+      const listener = () => cb()
+      ipcRenderer.on('updater:not-available', listener)
+      return () => ipcRenderer.removeListener('updater:not-available', listener)
     },
     onProgress: (cb: (progress: any) => void) => {
-      ipcRenderer.on('updater:progress', (_e, progress) => cb(progress))
+      const listener = (_event: Electron.IpcRendererEvent, progress: any) => cb(progress)
+      ipcRenderer.on('updater:progress', listener)
+      return () => ipcRenderer.removeListener('updater:progress', listener)
     },
     onDownloaded: (cb: () => void) => {
-      ipcRenderer.on('updater:downloaded', () => cb())
+      const listener = () => cb()
+      ipcRenderer.on('updater:downloaded', listener)
+      return () => ipcRenderer.removeListener('updater:downloaded', listener)
     },
     onError: (cb: (message: string) => void) => {
-      ipcRenderer.on('updater:error', (_e, message) => cb(message))
+      const listener = (_event: Electron.IpcRendererEvent, message: string) => cb(message)
+      ipcRenderer.on('updater:error', listener)
+      return () => ipcRenderer.removeListener('updater:error', listener)
     },
     onDisabled: (cb: () => void) => {
-      ipcRenderer.on('updater:disabled', () => cb())
+      const listener = () => cb()
+      ipcRenderer.on('updater:disabled', listener)
+      return () => ipcRenderer.removeListener('updater:disabled', listener)
     }
   }
 }

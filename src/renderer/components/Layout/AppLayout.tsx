@@ -1,14 +1,13 @@
-import React from 'react'
+import React, { useEffect, useState } from 'react'
 import { Outlet, useNavigate, useLocation } from 'react-router-dom'
-import { Layout, Menu, Tooltip } from 'antd'
+import { Layout, Menu } from 'antd'
 import {
   FileTextOutlined,
   BookOutlined,
   SettingOutlined,
   DeleteOutlined,
   CheckCircleOutlined,
-  AppstoreOutlined,
-  QuestionCircleOutlined
+  AppstoreOutlined
 } from '@ant-design/icons'
 
 const { Sider, Content } = Layout
@@ -56,6 +55,11 @@ const menuGroups = [
 const AppLayout: React.FC = () => {
   const navigate = useNavigate()
   const location = useLocation()
+  const [version, setVersion] = useState('')
+
+  useEffect(() => {
+    void window.electron.system.getAppInfo().then((info) => setVersion(info.version))
+  }, [])
 
   const selectedKey = '/' + location.pathname.split('/')[1]
 
@@ -156,7 +160,9 @@ const AppLayout: React.FC = () => {
             <div style={{ fontSize: 12, fontWeight: 500, color: 'var(--text-primary)' }}>
               教师端
             </div>
-            <div style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>v1.0.0</div>
+            <div style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>
+              {version ? `v${version}` : '读取版本中…'}
+            </div>
           </div>
         </div>
       </Sider>

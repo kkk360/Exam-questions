@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from 'react'
+import React, { useEffect, useState } from 'react'
 import { Modal, Table, Input, Select, Tag, Space, InputNumber } from 'antd'
 import { SearchOutlined } from '@ant-design/icons'
 import { useQuestionStore } from '../../stores/questionStore'
@@ -28,14 +28,14 @@ const QuestionPicker: React.FC<QuestionPickerProps> = ({
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([])
   const [points, setPoints] = useState(5)
   const [filters, setFilters] = useState<QuestionFilters>({})
-  const prevVisible = useRef(visible)
 
   useEffect(() => {
-    if (visible && !prevVisible.current) {
-      fetchQuestions(filters)
-    }
-    prevVisible.current = visible
-  }, [visible, filters])
+    if (!visible) return
+    const timer = setTimeout(() => {
+      void fetchQuestions(filters)
+    }, 250)
+    return () => clearTimeout(timer)
+  }, [fetchQuestions, filters, visible])
 
   useEffect(() => {
     if (visible) {
@@ -107,6 +107,7 @@ const QuestionPicker: React.FC<QuestionPickerProps> = ({
           allowClear
           style={{ width: 110 }}
           onChange={(v) => handleFilterChange('type', v)}
+          value={filters.type}
         >
           {Object.entries(QUESTION_TYPE_LABELS).map(([key, label]) => (
             <Option key={key} value={key}>
@@ -119,6 +120,7 @@ const QuestionPicker: React.FC<QuestionPickerProps> = ({
           allowClear
           style={{ width: 100 }}
           onChange={(v) => handleFilterChange('difficulty', v)}
+          value={filters.difficulty}
         >
           {Object.entries(DIFFICULTY_LABELS).map(([key, label]) => (
             <Option key={key} value={Number(key)}>
@@ -126,12 +128,23 @@ const QuestionPicker: React.FC<QuestionPickerProps> = ({
             </Option>
           ))}
         </Select>
+        <Select
+          placeholder="学科"
+          allowClear
+          style={{ width: 100 }}
+          onChange={(v) => handleFilterChange('subject', v)}
+          value={filters.subject}
+          options={['数学', '物理', '化学', '生物', '语文', '英语', '历史', '地理', '政治'].map(
+            (value) => ({ value })
+          )}
+        />
         <Input
           placeholder="搜索..."
           prefix={<SearchOutlined />}
           allowClear
           style={{ width: 180 }}
           onChange={(e) => handleFilterChange('keyword', e.target.value)}
+          value={filters.keyword}
         />
         <Space>
           <span>每题分值：</span>

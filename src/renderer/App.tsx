@@ -1,5 +1,6 @@
-import { HashRouter, Routes, Route, Navigate } from 'react-router-dom'
-import { ConfigProvider, App as AntdApp, theme } from 'antd'
+import { useEffect } from 'react'
+import { HashRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { ConfigProvider, App as AntdApp, Button, theme } from 'antd'
 import zhCN from 'antd/locale/zh_CN'
 import AppLayout from './components/Layout/AppLayout'
 import ExamList from './features/exam/ExamList'
@@ -11,6 +12,52 @@ import QuestionList from './features/questions/QuestionList'
 import QuestionDetail from './features/questions/QuestionDetail'
 import QuestionEditor from './features/questions/QuestionEditor'
 import { useThemeStore } from './stores/themeStore'
+
+const updateNotificationKey = 'app-update-available'
+
+function GlobalUpdateNotifier(): null {
+  const { notification } = AntdApp.useApp()
+  const navigate = useNavigate()
+  const location = useLocation()
+
+  useEffect(() => {
+    if (location.pathname === '/settings') {
+      notification.destroy(updateNotificationKey)
+    }
+
+    const showUpdate = (info: { version: string; releaseNotes: string }) => {
+      if (location.pathname === '/settings') return
+      notification.info({
+        key: updateNotificationKey,
+        message: `发现新版本 v${info.version}`,
+        description: info.releaseNotes || '新版本已可下载',
+        duration: 0,
+        btn: (
+          <Button
+            type="primary"
+            size="small"
+            onClick={() => {
+              notification.destroy(updateNotificationKey)
+              navigate('/settings')
+            }}
+          >
+            查看更新
+          </Button>
+        )
+      })
+    }
+
+    const cleanup = window.electron.updater.onAvailable(showUpdate)
+    void window.electron.updater.getState().then((state) => {
+      if (state.info && ['available', 'downloading', 'downloaded'].includes(state.status)) {
+        showUpdate(state.info)
+      }
+    })
+    return cleanup
+  }, [location.pathname, navigate, notification])
+
+  return null
+}
 
 const lightTheme = {
   algorithm: theme.defaultAlgorithm,
@@ -39,8 +86,7 @@ const lightTheme = {
     colorFillTertiary: '#f3f4f6',
     colorFillQuaternary: '#f9fafb',
     boxShadow: '0 1px 3px 0 rgb(0 0 0 / 0.04), 0 1px 2px -1px rgb(0 0 0 / 0.03)',
-    boxShadowSecondary:
-      '0 4px 12px 0 rgb(0 0 0 / 0.06), 0 2px 4px -2px rgb(0 0 0 / 0.04)'
+    boxShadowSecondary: '0 4px 12px 0 rgb(0 0 0 / 0.06), 0 2px 4px -2px rgb(0 0 0 / 0.04)'
   },
   components: {
     Button: {
@@ -54,8 +100,7 @@ const lightTheme = {
     },
     Card: {
       borderRadiusLG: 12,
-      boxShadowTertiary:
-        '0 1px 3px 0 rgb(0 0 0 / 0.04), 0 1px 2px -1px rgb(0 0 0 / 0.03)',
+      boxShadowTertiary: '0 1px 3px 0 rgb(0 0 0 / 0.04), 0 1px 2px -1px rgb(0 0 0 / 0.03)',
       colorBorderSecondary: '#f0f0f0'
     },
     Input: {
@@ -119,8 +164,7 @@ const darkTheme = {
     colorFillTertiary: '#2a2a3c',
     colorFillQuaternary: '#232334',
     boxShadow: '0 1px 3px 0 rgb(0 0 0 / 0.2), 0 1px 2px -1px rgb(0 0 0 / 0.15)',
-    boxShadowSecondary:
-      '0 4px 12px 0 rgb(0 0 0 / 0.25), 0 2px 4px -2px rgb(0 0 0 / 0.2)'
+    boxShadowSecondary: '0 4px 12px 0 rgb(0 0 0 / 0.25), 0 2px 4px -2px rgb(0 0 0 / 0.2)'
   },
   components: {
     Button: {
@@ -134,8 +178,7 @@ const darkTheme = {
     },
     Card: {
       borderRadiusLG: 12,
-      boxShadowTertiary:
-        '0 1px 3px 0 rgb(0 0 0 / 0.2), 0 1px 2px -1px rgb(0 0 0 / 0.15)',
+      boxShadowTertiary: '0 1px 3px 0 rgb(0 0 0 / 0.2), 0 1px 2px -1px rgb(0 0 0 / 0.15)',
       colorBorderSecondary: '#2a2a3c'
     },
     Input: {
@@ -183,6 +226,7 @@ function App(): React.ReactElement {
           style={{ height: '100%', background: mode === 'dark' ? '#181825' : '#f8f9fb' }}
         >
           <HashRouter>
+            <GlobalUpdateNotifier />
             <Routes>
               <Route element={<AppLayout />}>
                 <Route path="/" element={<Navigate to="/exams" replace />} />

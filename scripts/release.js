@@ -1,5 +1,5 @@
-const { execSync } = require('child_process')
-const { readFileSync, writeFileSync } = require('fs')
+const { spawnSync } = require('child_process')
+const { readFileSync } = require('fs')
 const { join } = require('path')
 const readline = require('readline')
 
@@ -11,13 +11,23 @@ const rl = readline.createInterface({
 const pkgPath = join(__dirname, '..', 'package.json')
 const pkg = JSON.parse(readFileSync(pkgPath, 'utf-8'))
 
-function exec(cmd) {
-  console.log(`\n> ${cmd}`)
-  return execSync(cmd, { stdio: 'inherit', cwd: join(__dirname, '..') })
+const projectDir = join(__dirname, '..')
+const npmCommand = process.platform === 'win32' ? 'npm.cmd' : 'npm'
+
+function exec(command, args) {
+  console.log(`\n> ${command} ${args.join(' ')}`)
+  const result = spawnSync(command, args, { stdio: 'inherit', cwd: projectDir })
+  if (result.error) throw result.error
+  if (result.status !== 0) {
+    throw new Error(`${command} 执行失败，退出码 ${result.status}`)
+  }
 }
 
-function execSilent(cmd) {
-  return execSync(cmd, { cwd: join(__dirname, '..') }).toString().trim()
+function capture(command, args) {
+  const result = spawnSync(command, args, { cwd: projectDir, encoding: 'utf-8' })
+  if (result.error) throw result.error
+  if (result.status !== 0) throw new Error(result.stderr || `${command} 执行失败`)
+  return result.stdout.trim()
 }
 
 function parseVersion(version) {
@@ -48,6 +58,12 @@ async function main() {
   console.log('       智能出题系统 - 一键发版')
   console.log('========================================')
   console.log(`\n当前版本: v${pkg.version}`)
+
+  if (capture('git', ['status', '--porcelain'])) {
+    console.log('\n工作区存在未提交更改，请先提交或暂存后再发版。')
+    rl.close()
+    process.exit(1)
+  }
 
   console.log('\n请选择版本类型:')
   console.log('  1) patch - 小版本 (修复 Bug)')
@@ -93,32 +109,53 @@ async function main() {
 
   rl.close()
 
-  // 1. 更新 package.json 版本号
-  console.log('\n[1/5] 更新版本号...')
-  pkg.version = newVersion
-  writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + '\n')
+  // 1. 同步更新 package.json 和 package-lock.json
+  console.log('\n[1/7] 更新版本号...')
+  exec(npmCommand, ['version', newVersion, '--no-git-tag-version'])
 
-  // 2. 提交版本更新
-  console.log('\n[2/5] 提交版本更新...')
-  exec('git add package.json package-lock.json')
-  exec(`git commit -m "release: v${newVersion}"`)
+  // 2. 发布前检查
+  console.log('\n[2/7] 运行发布前检查...')
+  exec(npmCommand, ['run', 'typecheck'])
+  exec(npmCommand, ['run', 'lint'])
 
-  // 3. 打包
-  console.log('\n[3/5] 打包应用...')
-  exec('npm run build:win')
+  // 3. 清理并打包
+  console.log('\n[3/7] 打包应用...')
+  exec(npmCommand, ['run', 'build:clean'])
 
-  // 4. 创建 GitHub Release
-  console.log('\n[4/5] 创建 GitHub Release...')
+  // 4. 提交版本并创建指向该提交的标签
+  console.log('\n[4/7] 提交版本并创建标签...')
+  exec('git', ['add', 'package.json', 'package-lock.json'])
+  exec('git', ['commit', '-m', `release: v${newVersion}`])
+  exec('git', ['tag', '-a', tagName, '-m', `智能出题系统 v${newVersion}`])
+
+  // 5. 先推送提交和准确标签，避免 Release 标签落后一个版本
+  console.log('\n[5/7] 推送提交和标签...')
+  exec('git', ['push', 'origin', 'master'])
+  exec('git', ['push', 'origin', tagName])
+
+  // 6. 创建 GitHub Release
+  console.log('\n[6/7] 创建 GitHub Release...')
   const notes = releaseNotes.trim() || `Release v${newVersion}`
   const setupExe = join(__dirname, '..', 'dist', `smart-exam-system-${newVersion}.exe`)
   const blockmap = join(__dirname, '..', 'dist', `smart-exam-system-${newVersion}.exe.blockmap`)
   const latestYml = join(__dirname, '..', 'dist', 'latest.yml')
 
-  exec(`gh release create ${tagName} --repo kkk360/Exam-questions --title "智能出题系统 v${newVersion}" --notes "${notes}" "${setupExe}" "${blockmap}" "${latestYml}"`)
+  exec('gh', [
+    'release',
+    'create',
+    tagName,
+    '--repo',
+    'kkk360/Exam-questions',
+    '--title',
+    `智能出题系统 v${newVersion}`,
+    '--notes',
+    notes,
+    setupExe,
+    blockmap,
+    latestYml
+  ])
 
-  // 5. 推送
-  console.log('\n[5/5] 推送到远程仓库...')
-  exec('git push origin master')
+  console.log('\n[7/7] 发版完成')
 
   console.log('\n========================================')
   console.log(`  发版成功! v${newVersion}`)

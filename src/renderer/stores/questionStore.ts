@@ -12,7 +12,7 @@ interface QuestionStore {
   createQuestion: (data: any) => Promise<Question>
   updateQuestion: (id: string, data: any) => Promise<void>
   deleteQuestion: (id: string) => Promise<void>
-  batchDelete: (ids: string[]) => Promise<void>
+  batchDelete: (ids: string[]) => Promise<{ deleted: number; blocked: number }>
 }
 
 export const useQuestionStore = create<QuestionStore>((set, get) => ({
@@ -50,13 +50,20 @@ export const useQuestionStore = create<QuestionStore>((set, get) => ({
   },
 
   deleteQuestion: async (id) => {
-    await window.electron.questions.delete(id)
+    const result = await window.electron.questions.delete(id)
+    if (!result.deleted) {
+      if (result.usedBy > 0) {
+        throw new Error(`该题目仍被 ${result.usedBy} 处旧版试卷引用，请先打开并保存相关试卷`)
+      }
+      throw new Error('题目不存在或已被删除')
+    }
     set({ questions: get().questions.filter((q) => q.id !== id) })
   },
 
   batchDelete: async (ids) => {
-    await window.electron.questions.batchDelete(ids)
-    const idSet = new Set(ids)
+    const result = await window.electron.questions.batchDelete(ids)
+    const idSet = new Set(result.deletedIds)
     set({ questions: get().questions.filter((q) => !idSet.has(q.id)) })
+    return { deleted: result.deletedIds.length, blocked: result.blockedIds.length }
   }
 }))

@@ -1,5 +1,14 @@
 import { randomUUID } from 'crypto'
-import { getExams, saveExams, getQuestions, type ExamPaper, type Section } from '../storage/store'
+import {
+  getExams,
+  saveExams,
+  getQuestions,
+  getAnswerKeys,
+  saveAnswerKeys,
+  type ExamPaper,
+  type Question,
+  type Section
+} from '../storage/store'
 
 export function listExams(): ExamPaper[] {
   return getExams().exams.filter((e) => !e.deleted)
@@ -15,17 +24,25 @@ export function getExamById(id: string): ExamPaper | null {
 
 export function getExamWithQuestions(id: string): {
   exam: ExamPaper
-  questionsMap: Record<string, any>
+  questionsMap: Record<string, Question>
 } | null {
   const exam = getExamById(id)
   if (!exam) return null
 
   const allQuestions = getQuestions().questions
-  const questionsMap: Record<string, any> = {}
+  const questionsMap: Record<string, Question> = {}
   for (const section of exam.sections) {
     for (const sq of section.questions) {
       if (!questionsMap[sq.questionId]) {
-        const q = allQuestions.find((q) => q.id === sq.questionId)
+        const sourceQuestion = allQuestions.find((q) => q.id === sq.questionId)
+        const q = sq.snapshot
+          ? {
+              ...sq.snapshot,
+              id: sq.questionId,
+              createdAt: exam.createdAt,
+              updatedAt: exam.updatedAt
+            }
+          : sourceQuestion
         if (q) questionsMap[sq.questionId] = q
       }
     }
@@ -89,15 +106,24 @@ export function permanentDeleteExam(id: string): boolean {
   store.exams = store.exams.filter((e) => !(e.id === id && e.deleted))
   if (store.exams.length === len) return false
   saveExams(store)
+  const answerKeys = getAnswerKeys()
+  answerKeys.answerKeys = answerKeys.answerKeys.filter((key) => key.examId !== id)
+  saveAnswerKeys(answerKeys)
   return true
 }
 
 export function emptyTrash(): number {
   const store = getExams()
+  const deletedIds = new Set(store.exams.filter((e) => e.deleted).map((e) => e.id))
   const before = store.exams.length
   store.exams = store.exams.filter((e) => !e.deleted)
   const deleted = before - store.exams.length
-  if (deleted > 0) saveExams(store)
+  if (deleted > 0) {
+    saveExams(store)
+    const answerKeys = getAnswerKeys()
+    answerKeys.answerKeys = answerKeys.answerKeys.filter((key) => !deletedIds.has(key.examId))
+    saveAnswerKeys(answerKeys)
+  }
   return deleted
 }
 

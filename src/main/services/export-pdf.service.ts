@@ -94,8 +94,8 @@ export async function exportToPdf(examId: string, outputPath: string): Promise<b
 
     sectionsHtml += `
       <div class="section">
-        <h2 class="section-title">${section.title}</h2>
-        <p class="section-desc">${section.description}</p>
+        <h2 class="section-title">${escapeHtml(section.title)}</h2>
+        <p class="section-desc">${escapeHtml(section.description)}</p>
         ${questionsHtml}
       </div>
     `
@@ -250,9 +250,9 @@ body {
 </head>
 <body>
 <div class="exam-header">
-  ${exam.schoolName ? `<p class="exam-subtitle">${exam.schoolName}</p>` : ''}
-  <h1 class="exam-title">${exam.title}</h1>
-  ${exam.subtitle ? `<p class="exam-subtitle">${exam.subtitle}</p>` : ''}
+  ${exam.schoolName ? `<p class="exam-subtitle">${escapeHtml(exam.schoolName)}</p>` : ''}
+  <h1 class="exam-title">${escapeHtml(exam.title)}</h1>
+  ${exam.subtitle ? `<p class="exam-subtitle">${escapeHtml(exam.subtitle)}</p>` : ''}
   <div class="exam-info">
     考试时间：${exam.duration}分钟 | 满分：${exam.totalScore}分
   </div>
@@ -330,8 +330,8 @@ export async function exportAnswerKeyToPdf(answerKey: any, outputPath: string): 
 
     sectionsHtml += `
       <div class="section">
-        <h2 class="section-title">${section.title}</h2>
-        ${section.description ? `<p class="section-desc">${section.description}</p>` : ''}
+        <h2 class="section-title">${escapeHtml(section.title)}</h2>
+        ${section.description ? `<p class="section-desc">${escapeHtml(section.description)}</p>` : ''}
         ${itemsHtml}
       </div>
     `
@@ -375,7 +375,7 @@ h1 {
 </style>
 </head>
 <body>
-<h1>${answerKey.title}</h1>
+<h1>${escapeHtml(answerKey.title)}</h1>
 ${sectionsHtml}
 </body>
 </html>`

@@ -61,18 +61,22 @@ const QuestionList: React.FC = () => {
     try {
       await deleteQuestion(id)
       message.success('题目已删除')
-    } catch {
-      message.error('删除失败')
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : '删除失败')
     }
   }
 
   const handleBatchDelete = async () => {
     try {
-      await batchDelete(selectedRowKeys as string[])
-      message.success(`已删除 ${selectedRowKeys.length} 道题目`)
+      const result = await batchDelete(selectedRowKeys as string[])
+      if (result.blocked > 0) {
+        message.warning(`已删除 ${result.deleted} 道，${result.blocked} 道仍被旧版试卷引用，未删除`)
+      } else {
+        message.success(`已删除 ${result.deleted} 道题目`)
+      }
       setSelectedRowKeys([])
-    } catch {
-      message.error('批量删除失败')
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : '批量删除失败')
     }
   }
 
@@ -111,7 +115,9 @@ const QuestionList: React.FC = () => {
       dataIndex: 'content',
       ellipsis: true,
       render: (content: string) => (
-        <span style={{ color: 'var(--text-primary)', fontSize: 13 }}>{truncateContent(content)}</span>
+        <span style={{ color: 'var(--text-primary)', fontSize: 13 }}>
+          {truncateContent(content)}
+        </span>
       )
     },
     {

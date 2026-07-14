@@ -23,6 +23,26 @@ export function createAnswerKey(
   return key
 }
 
+export function upsertAnswerKey(
+  data: Omit<AnswerKey, 'id' | 'createdAt' | 'updatedAt'>
+): AnswerKey {
+  const store = getAnswerKeys()
+  const existingIndex = store.answerKeys.findIndex((key) => key.examId === data.examId)
+  if (existingIndex === -1) return createAnswerKey(data)
+
+  const existing = store.answerKeys[existingIndex]
+  const updated: AnswerKey = {
+    ...existing,
+    ...data,
+    id: existing.id,
+    createdAt: existing.createdAt,
+    updatedAt: new Date().toISOString()
+  }
+  store.answerKeys[existingIndex] = updated
+  saveAnswerKeys(store)
+  return updated
+}
+
 export function deleteAnswerKey(id: string): boolean {
   const store = getAnswerKeys()
   const len = store.answerKeys.length

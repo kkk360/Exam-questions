@@ -24,10 +24,13 @@ interface Question {
   updatedAt: string
 }
 
+type QuestionSnapshot = Omit<Question, 'id' | 'createdAt' | 'updatedAt'>
+
 interface SectionQuestion {
   questionId: string
   displayOrder: number
   points: number
+  snapshot?: QuestionSnapshot
 }
 
 interface Section {
@@ -66,6 +69,7 @@ interface ExamPaper {
 interface AppConfig {
   dataDir: string
   lastOpenedAt: string
+  demoDataInitialized?: boolean
   preferences: {
     defaultSubject: string
     defaultDifficulty: number
@@ -108,6 +112,18 @@ function readJsonFile<T>(filePath: string, defaultValue: T): T {
     }
   } catch (e) {
     console.error(`Failed to read ${filePath}:`, e)
+  }
+
+  const backupPath = filePath + '.bak'
+  try {
+    if (existsSync(backupPath)) {
+      const backup = JSON.parse(readFileSync(backupPath, 'utf-8')) as T
+      copyFileSync(backupPath, filePath)
+      console.warn(`Recovered ${filePath} from backup`)
+      return backup
+    }
+  } catch (backupError) {
+    console.error(`Failed to recover ${filePath} from backup:`, backupError)
   }
   return defaultValue
 }
@@ -246,9 +262,4 @@ export function saveAnswerKeys(data: AnswerKeysData): void {
   atomicWrite(getAnswerKeysFilePath(), JSON.stringify(data, null, 2))
 }
 
-export type {
-  Question,
-  ExamPaper,
-  Section,
-  AnswerKey
-}
+export type { Question, QuestionSnapshot, ExamPaper, Section, SectionQuestion, AnswerKey }

@@ -1,4 +1,11 @@
-import { getQuestions, saveQuestions, saveExams } from './storage/store'
+import {
+  getConfig,
+  getExams,
+  getQuestions,
+  saveConfig,
+  saveQuestions,
+  saveExams
+} from './storage/store'
 import type { Question, ExamPaper } from './storage/store'
 
 function q(overrides: Omit<Question, 'id' | 'createdAt' | 'updatedAt'>): Question {
@@ -23,7 +30,14 @@ function examPaper(overrides: Omit<ExamPaper, 'id' | 'createdAt' | 'updatedAt'>)
 
 export function seedDemoData(): void {
   const store = getQuestions()
-  if (store.questions.length > 0) return
+  const examStore = getExams()
+  const config = getConfig()
+  if (config.demoDataInitialized) return
+
+  if (store.questions.length > 0 || examStore.exams.length > 0) {
+    saveConfig({ ...config, demoDataInitialized: true })
+    return
+  }
 
   const questions: Question[] = []
 
@@ -777,7 +791,8 @@ export function seedDemoData(): void {
       subject: '综合',
       chapter: '数据分析',
       difficulty: 2,
-      content: '某班50名学生数学成绩的平均分为85分，标准差为10分。若将每个学生的成绩都加上5分，则新的平均分和标准差分别为（  ）',
+      content:
+        '某班50名学生数学成绩的平均分为85分，标准差为10分。若将每个学生的成绩都加上5分，则新的平均分和标准差分别为（  ）',
       options: [
         { label: 'A', content: '90分，10分' },
         { label: 'B', content: '90分，15分' },
@@ -799,7 +814,8 @@ export function seedDemoData(): void {
       subject: '综合',
       chapter: '数学应用',
       difficulty: 3,
-      content: '一个长方体的长、宽、高分别为 $3$、$4$、$5$，则其体积为 \\_\\_\\_\\_，表面积为 \\_\\_\\_\\_。',
+      content:
+        '一个长方体的长、宽、高分别为 $3$、$4$、$5$，则其体积为 \\_\\_\\_\\_，表面积为 \\_\\_\\_\\_。',
       options: [],
       correctAnswer: [],
       blankAnswers: ['60', '94'],
@@ -1244,4 +1260,5 @@ export function seedDemoData(): void {
   ]
 
   saveExams({ version: 1, exams })
+  saveConfig({ ...config, demoDataInitialized: true })
 }

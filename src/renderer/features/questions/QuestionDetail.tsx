@@ -34,8 +34,8 @@ const QuestionDetail: React.FC = () => {
       await deleteQuestion(id)
       message.success('题目已删除')
       navigate('/questions')
-    } catch {
-      message.error('删除失败')
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : '删除失败')
     }
   }
 
@@ -131,7 +131,14 @@ const QuestionDetail: React.FC = () => {
           </Descriptions.Item>
         </Descriptions>
 
-        <Divider titlePlacement="left" style={{ borderColor: 'var(--border-color)', fontSize: 13, color: 'var(--text-secondary)' }}>
+        <Divider
+          titlePlacement="left"
+          style={{
+            borderColor: 'var(--border-color)',
+            fontSize: 13,
+            color: 'var(--text-secondary)'
+          }}
+        >
           题干内容
         </Divider>
         <div
@@ -149,7 +156,14 @@ const QuestionDetail: React.FC = () => {
         {(question.type === 'single_choice' || question.type === 'multiple_choice') &&
           question.options.length > 0 && (
             <>
-              <Divider titlePlacement="left" style={{ borderColor: 'var(--border-color)', fontSize: 13, color: 'var(--text-secondary)' }}>
+              <Divider
+                titlePlacement="left"
+                style={{
+                  borderColor: 'var(--border-color)',
+                  fontSize: 13,
+                  color: 'var(--text-secondary)'
+                }}
+              >
                 选项
               </Divider>
               <div style={{ paddingLeft: 16 }}>
@@ -163,7 +177,14 @@ const QuestionDetail: React.FC = () => {
             </>
           )}
 
-        <Divider titlePlacement="left" style={{ borderColor: 'var(--border-color)', fontSize: 13, color: 'var(--text-secondary)' }}>
+        <Divider
+          titlePlacement="left"
+          style={{
+            borderColor: 'var(--border-color)',
+            fontSize: 13,
+            color: 'var(--text-secondary)'
+          }}
+        >
           正确答案
         </Divider>
         <div
@@ -179,7 +200,14 @@ const QuestionDetail: React.FC = () => {
 
         {question.explanation && (
           <>
-            <Divider titlePlacement="left" style={{ borderColor: 'var(--border-color)', fontSize: 13, color: 'var(--text-secondary)' }}>
+            <Divider
+              titlePlacement="left"
+              style={{
+                borderColor: 'var(--border-color)',
+                fontSize: 13,
+                color: 'var(--text-secondary)'
+              }}
+            >
               解析
             </Divider>
             <div
@@ -198,7 +226,14 @@ const QuestionDetail: React.FC = () => {
 
         {question.tags.length > 0 && (
           <>
-            <Divider titlePlacement="left" style={{ borderColor: 'var(--border-color)', fontSize: 13, color: 'var(--text-secondary)' }}>
+            <Divider
+              titlePlacement="left"
+              style={{
+                borderColor: 'var(--border-color)',
+                fontSize: 13,
+                color: 'var(--text-secondary)'
+              }}
+            >
               标签
             </Divider>
             <Space wrap>

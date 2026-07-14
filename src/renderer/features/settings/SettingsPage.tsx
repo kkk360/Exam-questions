@@ -40,7 +40,7 @@ import { useThemeStore } from '../../stores/themeStore'
 const { Text, Paragraph } = Typography
 
 const SettingsPage: React.FC = () => {
-  const { message } = App.useApp()
+  const { message, modal } = App.useApp()
   const [config, setConfig] = useState<AppConfig | null>(null)
   const [appInfo, setAppInfo] = useState<{ version: string; dataDir: string } | null>(null)
   const { mode, toggleTheme } = useThemeStore()
@@ -50,13 +50,28 @@ const SettingsPage: React.FC = () => {
   const [updateModalOpen, setUpdateModalOpen] = useState(false)
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null)
   const [updateProgress, setUpdateProgress] = useState<UpdateProgress | null>(null)
-  const [updateStatus, setUpdateStatus] = useState<'idle' | 'checking' | 'available' | 'downloading' | 'downloaded' | 'error'>('idle')
+  const [updateStatus, setUpdateStatus] = useState<
+    'idle' | 'checking' | 'available' | 'downloading' | 'downloaded' | 'error'
+  >('idle')
   const [errorMsg, setErrorMsg] = useState('')
 
   useEffect(() => {
     window.electron.system.getConfig().then(setConfig)
     window.electron.system.getAppInfo().then(setAppInfo)
     window.electron.updater.getConfig().then((c) => setAutoUpdateEnabled(c.autoUpdateEnabled))
+    window.electron.updater.getState().then((state) => {
+      setUpdateStatus(state.status === 'disabled' ? 'idle' : state.status)
+      setUpdateChecking(state.status === 'checking')
+      setUpdateInfo(state.info || null)
+      setUpdateProgress(state.progress || null)
+      setErrorMsg(state.error || '')
+      if (
+        state.info &&
+        ['available', 'downloading', 'downloaded', 'error'].includes(state.status)
+      ) {
+        setUpdateModalOpen(true)
+      }
+    })
   }, [])
 
   useEffect(() => {
@@ -100,13 +115,17 @@ const SettingsPage: React.FC = () => {
       message.info('自动更新已关闭')
     }
 
-    window.electron.updater.onChecking(handleChecking)
-    window.electron.updater.onAvailable(handleAvailable)
-    window.electron.updater.onNotAvailable(handleNotAvailable)
-    window.electron.updater.onProgress(handleProgress)
-    window.electron.updater.onDownloaded(handleDownloaded)
-    window.electron.updater.onError(handleError)
-    window.electron.updater.onDisabled(handleDisabled)
+    const cleanups = [
+      window.electron.updater.onChecking(handleChecking),
+      window.electron.updater.onAvailable(handleAvailable),
+      window.electron.updater.onNotAvailable(handleNotAvailable),
+      window.electron.updater.onProgress(handleProgress),
+      window.electron.updater.onDownloaded(handleDownloaded),
+      window.electron.updater.onError(handleError),
+      window.electron.updater.onDisabled(handleDisabled)
+    ]
+
+    return () => cleanups.forEach((cleanup) => cleanup())
   }, [message])
 
   const updatePreference = async (key: string, value: any) => {
@@ -145,6 +164,20 @@ const SettingsPage: React.FC = () => {
         { name: 'JSON文件', extensions: ['json'] }
       ])
       if (!filePath) return
+      if (importMode === 'overwrite') {
+        const confirmed = await new Promise<boolean>((resolve) => {
+          modal.confirm({
+            title: '确认覆盖现有数据？',
+            content: '完整备份会替换题库、试卷和参考答案。导入前系统会保留最近一次本地备份。',
+            okText: '确认覆盖',
+            cancelText: '取消',
+            okButtonProps: { danger: true },
+            onOk: () => resolve(true),
+            onCancel: () => resolve(false)
+          })
+        })
+        if (!confirmed) return
+      }
       const result = await window.electron.data.importExams(filePath, importMode === 'overwrite')
       if (result.errors.length > 0) {
         message.error(`导入出错：${result.errors.join(', ')}`)
@@ -162,7 +195,7 @@ const SettingsPage: React.FC = () => {
 
   const handleExportExams = async () => {
     try {
-      const filePath = await window.electron.export.showSaveDialog('试卷导出.json', [
+      const filePath = await window.electron.export.showSaveDialog('智能出题系统完整备份.json', [
         { name: 'JSON文件', extensions: ['json'] }
       ])
       if (!filePath) return
@@ -229,7 +262,9 @@ const SettingsPage: React.FC = () => {
                   </div>
                 </div>
                 <Space>
-                  <BulbOutlined style={{ color: mode === 'dark' ? '#fbbf24' : 'var(--text-tertiary)' }} />
+                  <BulbOutlined
+                    style={{ color: mode === 'dark' ? '#fbbf24' : 'var(--text-tertiary)' }}
+                  />
                   <Switch
                     checked={mode === 'dark'}
                     onChange={toggleTheme}
@@ -260,7 +295,10 @@ const SettingsPage: React.FC = () => {
                     { value: '化学' },
                     { value: '生物' },
                     { value: '语文' },
-                    { value: '英语' }
+                    { value: '英语' },
+                    { value: '历史' },
+                    { value: '地理' },
+                    { value: '政治' }
                   ]}
                 />
               </div>
@@ -304,10 +342,7 @@ const SettingsPage: React.FC = () => {
                     启动时自动检查新版本
                   </div>
                 </div>
-                <Switch
-                  checked={autoUpdateEnabled}
-                  onChange={handleToggleAutoUpdate}
-                />
+                <Switch checked={autoUpdateEnabled} onChange={handleToggleAutoUpdate} />
               </div>
             </div>
           </Card>
@@ -333,7 +368,7 @@ const SettingsPage: React.FC = () => {
                     <Space size={4}>
                       <PlusCircleOutlined />
                       <span>追加导入</span>
-                      <Tooltip title="将新试卷添加到现有数据中，跳过已存在的试卷">
+                      <Tooltip title="导入题目、试卷和参考答案，跳过已存在的数据">
                         <QuestionCircleOutlined style={{ color: 'var(--text-tertiary)' }} />
                       </Tooltip>
                     </Space>
@@ -342,7 +377,7 @@ const SettingsPage: React.FC = () => {
                     <Space size={4}>
                       <SyncOutlined />
                       <span>覆盖导入</span>
-                      <Tooltip title="用导入的试卷完全替换现有数据，现有数据将被清除">
+                      <Tooltip title="完整备份会替换现有题库、试卷和参考答案，并保留最近一次本地备份">
                         <QuestionCircleOutlined style={{ color: 'var(--text-tertiary)' }} />
                       </Tooltip>
                     </Space>
@@ -350,11 +385,21 @@ const SettingsPage: React.FC = () => {
                 </Radio.Group>
               </div>
               <div style={{ display: 'flex', gap: 12 }}>
-                <Button icon={<ImportOutlined />} onClick={handleImportExams} size="large" style={{ flex: 1 }}>
-                  导入试卷
+                <Button
+                  icon={<ImportOutlined />}
+                  onClick={handleImportExams}
+                  size="large"
+                  style={{ flex: 1 }}
+                >
+                  导入备份
                 </Button>
-                <Button icon={<ExportOutlined />} onClick={handleExportExams} size="large" style={{ flex: 1 }}>
-                  导出所有
+                <Button
+                  icon={<ExportOutlined />}
+                  onClick={handleExportExams}
+                  size="large"
+                  style={{ flex: 1 }}
+                >
+                  完整备份
                 </Button>
               </div>
             </div>
@@ -392,7 +437,14 @@ const SettingsPage: React.FC = () => {
               >
                 <SettingOutlined style={{ color: '#fff', fontSize: 28 }} />
               </div>
-              <div style={{ fontSize: 18, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 4 }}>
+              <div
+                style={{
+                  fontSize: 18,
+                  fontWeight: 600,
+                  color: 'var(--text-primary)',
+                  marginBottom: 4
+                }}
+              >
                 智能出题系统
               </div>
               <div style={{ fontSize: 13, color: 'var(--text-tertiary)', marginBottom: 20 }}>
@@ -406,9 +458,7 @@ const SettingsPage: React.FC = () => {
                 labelStyle={{ color: 'var(--text-secondary)', width: 80 }}
                 contentStyle={{ color: 'var(--text-primary)' }}
               >
-                <Descriptions.Item label="版本号">
-                  {appInfo?.version || '-'}
-                </Descriptions.Item>
+                <Descriptions.Item label="版本号">{appInfo?.version || '-'}</Descriptions.Item>
                 <Descriptions.Item label="作者">
                   <Space size={4}>
                     <UserOutlined style={{ color: 'var(--text-tertiary)' }} />
@@ -435,7 +485,13 @@ const SettingsPage: React.FC = () => {
                 </Descriptions.Item>
                 <Descriptions.Item label="数据目录">
                   <Space direction="vertical" size={2}>
-                    <span style={{ fontSize: 12, color: 'var(--text-secondary)', wordBreak: 'break-all' }}>
+                    <span
+                      style={{
+                        fontSize: 12,
+                        color: 'var(--text-secondary)',
+                        wordBreak: 'break-all'
+                      }}
+                    >
                       {appInfo?.dataDir || '-'}
                     </span>
                     <Button
@@ -488,7 +544,9 @@ const SettingsPage: React.FC = () => {
         {updateInfo && (
           <div style={{ padding: '16px 0' }}>
             <div style={{ marginBottom: 16 }}>
-              <Text strong style={{ fontSize: 16 }}>v{updateInfo.version}</Text>
+              <Text strong style={{ fontSize: 16 }}>
+                v{updateInfo.version}
+              </Text>
               <Text type="secondary" style={{ marginLeft: 8 }}>
                 {new Date(updateInfo.releaseDate).toLocaleDateString('zh-CN')}
               </Text>
@@ -511,8 +569,18 @@ const SettingsPage: React.FC = () => {
                   status="active"
                   format={(percent) => `${percent}%`}
                 />
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--text-tertiary)', marginTop: 4 }}>
-                  <span>{formatBytes(updateProgress.transferred)} / {formatBytes(updateProgress.total)}</span>
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    fontSize: 12,
+                    color: 'var(--text-tertiary)',
+                    marginTop: 4
+                  }}
+                >
+                  <span>
+                    {formatBytes(updateProgress.transferred)} / {formatBytes(updateProgress.total)}
+                  </span>
                   <span>{formatBytes(updateProgress.bytesPerSecond)}/s</span>
                 </div>
               </div>
@@ -555,7 +623,9 @@ const SettingsPage: React.FC = () => {
               {updateStatus === 'error' && (
                 <>
                   <Button onClick={() => setUpdateModalOpen(false)}>关闭</Button>
-                  <Button type="primary" onClick={handleCheckUpdate}>重试</Button>
+                  <Button type="primary" onClick={handleCheckUpdate}>
+                    重试
+                  </Button>
                 </>
               )}
             </div>

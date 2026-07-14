@@ -1,5 +1,6 @@
 import { randomUUID } from 'crypto'
-import { getQuestions, saveQuestions, type Question } from '../storage/store'
+import { getExams, getQuestions, saveQuestions, type Question } from '../storage/store'
+import { getLegacyQuestionUsage } from './data-integrity'
 
 interface QuestionFilters {
   type?: string
@@ -67,21 +68,41 @@ export function updateQuestion(id: string, data: Partial<Question>): Question | 
   return store.questions[index]
 }
 
-export function deleteQuestion(id: string): boolean {
+export interface DeleteQuestionResult {
+  deleted: boolean
+  usedBy: number
+}
+
+export interface BatchDeleteQuestionResult {
+  deletedIds: string[]
+  blockedIds: string[]
+}
+
+export function deleteQuestion(id: string): DeleteQuestionResult {
+  const usedBy = getLegacyQuestionUsage(getExams().exams, new Set([id])).get(id) || 0
+  if (usedBy > 0) return { deleted: false, usedBy }
+
   const store = getQuestions()
   const len = store.questions.length
   store.questions = store.questions.filter((q) => q.id !== id)
-  if (store.questions.length === len) return false
+  if (store.questions.length === len) return { deleted: false, usedBy: 0 }
   saveQuestions(store)
-  return true
+  return { deleted: true, usedBy: 0 }
 }
 
-export function batchDeleteQuestions(ids: string[]): number {
+export function batchDeleteQuestions(ids: string[]): BatchDeleteQuestionResult {
   const store = getQuestions()
   const idSet = new Set(ids)
-  const before = store.questions.length
-  store.questions = store.questions.filter((q) => !idSet.has(q.id))
-  const deleted = before - store.questions.length
-  if (deleted > 0) saveQuestions(store)
-  return deleted
+  const usage = getLegacyQuestionUsage(getExams().exams, idSet)
+  const blockedIds = ids.filter((id) => (usage.get(id) || 0) > 0)
+  const blockedSet = new Set(blockedIds)
+  const existingIds = new Set(store.questions.map((q) => q.id))
+  const deletedIds = ids.filter((id) => existingIds.has(id) && !blockedSet.has(id))
+  const deletedSet = new Set(deletedIds)
+
+  if (deletedIds.length > 0) {
+    store.questions = store.questions.filter((q) => !deletedSet.has(q.id))
+    saveQuestions(store)
+  }
+  return { deletedIds, blockedIds }
 }

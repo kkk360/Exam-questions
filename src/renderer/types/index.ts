@@ -4,8 +4,8 @@ export interface ElectronAPI {
     getById: (id: string) => Promise<Question | null>
     create: (data: Omit<Question, 'id' | 'createdAt' | 'updatedAt'>) => Promise<Question>
     update: (id: string, data: Partial<Question>) => Promise<Question | null>
-    delete: (id: string) => Promise<boolean>
-    batchDelete: (ids: string[]) => Promise<number>
+    delete: (id: string) => Promise<{ deleted: boolean; usedBy: number }>
+    batchDelete: (ids: string[]) => Promise<{ deletedIds: string[]; blockedIds: string[] }>
   }
   exams: {
     list: () => Promise<ExamPaper[]>
@@ -25,6 +25,7 @@ export interface ElectronAPI {
   answerKeys: {
     list: () => Promise<AnswerKey[]>
     create: (data: Omit<AnswerKey, 'id' | 'createdAt' | 'updatedAt'>) => Promise<AnswerKey>
+    upsert: (data: Omit<AnswerKey, 'id' | 'createdAt' | 'updatedAt'>) => Promise<AnswerKey>
     delete: (id: string) => Promise<boolean>
     exportPdf: (id: string, outputPath: string) => Promise<boolean>
   }
@@ -52,14 +53,15 @@ export interface ElectronAPI {
     download: () => Promise<void>
     install: () => void
     getConfig: () => Promise<{ autoUpdateEnabled: boolean }>
+    getState: () => Promise<UpdateState>
     setEnabled: (enabled: boolean) => Promise<{ autoUpdateEnabled: boolean }>
-    onChecking: (cb: () => void) => void
-    onAvailable: (cb: (info: UpdateInfo) => void) => void
-    onNotAvailable: (cb: () => void) => void
-    onProgress: (cb: (progress: UpdateProgress) => void) => void
-    onDownloaded: (cb: () => void) => void
-    onError: (cb: (message: string) => void) => void
-    onDisabled: (cb: () => void) => void
+    onChecking: (cb: () => void) => () => void
+    onAvailable: (cb: (info: UpdateInfo) => void) => () => void
+    onNotAvailable: (cb: () => void) => () => void
+    onProgress: (cb: (progress: UpdateProgress) => void) => () => void
+    onDownloaded: (cb: () => void) => () => void
+    onError: (cb: (message: string) => void) => () => void
+    onDisabled: (cb: () => void) => () => void
   }
 }
 
@@ -103,10 +105,13 @@ export interface Question {
   updatedAt: string
 }
 
+export type QuestionSnapshot = Omit<Question, 'id' | 'createdAt' | 'updatedAt'>
+
 export interface SectionQuestion {
   questionId: string
   displayOrder: number
   points: number
+  snapshot?: QuestionSnapshot
 }
 
 export interface Section {
@@ -117,7 +122,7 @@ export interface Section {
   questions: SectionQuestion[]
 }
 
-interface PageConfig {
+export interface PageConfig {
   pageSize: 'A4' | 'B5' | 'Letter'
   orientation: 'portrait' | 'landscape'
   margins: { top: number; right: number; bottom: number; left: number }
@@ -145,6 +150,7 @@ export interface ExamPaper {
 export interface AppConfig {
   dataDir: string
   lastOpenedAt: string
+  demoDataInitialized?: boolean
   preferences: {
     defaultSubject: string
     defaultDifficulty: number
@@ -166,6 +172,13 @@ export interface UpdateProgress {
   bytesPerSecond: number
   transferred: number
   total: number
+}
+
+export interface UpdateState {
+  status: 'idle' | 'checking' | 'available' | 'downloading' | 'downloaded' | 'error' | 'disabled'
+  info?: UpdateInfo
+  progress?: UpdateProgress
+  error?: string
 }
 
 export interface QuestionFilters {

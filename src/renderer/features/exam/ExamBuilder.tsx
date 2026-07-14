@@ -1,16 +1,6 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import {
-  Input,
-  InputNumber,
-  Select,
-  Button,
-  Space,
-  App,
-  Collapse,
-  Radio,
-  Popconfirm
-} from 'antd'
+import { Input, InputNumber, Select, Button, Space, App, Collapse, Radio, Popconfirm } from 'antd'
 import {
   PlusOutlined,
   DeleteOutlined,
@@ -21,23 +11,13 @@ import {
 } from '@ant-design/icons'
 import { Group, Panel, Separator } from 'react-resizable-panels'
 import { useExamStore } from '../../stores/examStore'
-import { QUESTION_TYPE_LABELS, type Section, type SectionQuestion } from '../../types'
+import { QUESTION_TYPE_LABELS, type PageConfig, type Section } from '../../types'
 import FormulaEditor from '../../components/FormulaEditor/FormulaEditor'
 import RichContent from '../../components/RichContent'
 import QuestionPicker from './QuestionPicker'
+import { createPaperQuestion, createSectionQuestion, type PaperQuestion } from './examData'
 
 const genId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
-
-interface PaperQuestion {
-  id: string
-  type: 'single_choice' | 'multiple_choice' | 'fill_blank' | 'essay'
-  content: string
-  options: { label: string; content: string }[]
-  correctAnswer: string | string[]
-  blankAnswers: string[]
-  explanation: string
-  score: number
-}
 
 interface PaperSection {
   id: string
@@ -46,9 +26,9 @@ interface PaperSection {
   questions: PaperQuestion[]
 }
 
-const defaultPageConfig = {
-  pageSize: 'A4' as const,
-  orientation: 'portrait' as const,
+const defaultPageConfig: PageConfig = {
+  pageSize: 'A4',
+  orientation: 'portrait',
   margins: { top: 25, right: 20, bottom: 25, left: 20 },
   showAnswerKey: true,
   showScoreBox: true,
@@ -88,7 +68,9 @@ const QuestionFormPanel: React.FC<{
 
       {(question.type === 'single_choice' || question.type === 'multiple_choice') && (
         <div style={{ marginBottom: 12 }}>
-          <div style={{ fontWeight: 500, marginBottom: 4, color: 'var(--text-secondary)' }}>选项</div>
+          <div style={{ fontWeight: 500, marginBottom: 4, color: 'var(--text-secondary)' }}>
+            选项
+          </div>
           {question.options.map((opt, i) => (
             <Space key={i} align="baseline" style={{ display: 'flex', marginBottom: 6 }}>
               <span style={{ fontWeight: 600, width: 20 }}>{opt.label}.</span>
@@ -135,7 +117,9 @@ const QuestionFormPanel: React.FC<{
             </Button>
           )}
           <div style={{ marginTop: 8 }}>
-            <span style={{ fontWeight: 500, marginRight: 8, color: 'var(--text-secondary)' }}>答案：</span>
+            <span style={{ fontWeight: 500, marginRight: 8, color: 'var(--text-secondary)' }}>
+              答案：
+            </span>
             {question.type === 'single_choice' ? (
               <Radio.Group
                 value={question.correctAnswer as string}
@@ -167,7 +151,9 @@ const QuestionFormPanel: React.FC<{
 
       {question.type === 'fill_blank' && (
         <div style={{ marginBottom: 12 }}>
-          <div style={{ fontWeight: 500, marginBottom: 4, color: 'var(--text-secondary)' }}>答案</div>
+          <div style={{ fontWeight: 500, marginBottom: 4, color: 'var(--text-secondary)' }}>
+            答案
+          </div>
           {question.blankAnswers.map((ans, i) => (
             <Space key={i} style={{ marginBottom: 6 }}>
               <Input
@@ -205,7 +191,9 @@ const QuestionFormPanel: React.FC<{
       )}
 
       <div>
-        <div style={{ fontWeight: 500, marginBottom: 4, color: 'var(--text-secondary)' }}>解析（可选）</div>
+        <div style={{ fontWeight: 500, marginBottom: 4, color: 'var(--text-secondary)' }}>
+          解析（可选）
+        </div>
         <FormulaEditor
           value={question.explanation}
           onChange={(v) => update({ explanation: v })}
@@ -252,7 +240,9 @@ const PaperPreview: React.FC<{
           marginBottom: 16
         }}
       >
-        {schoolName && <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{schoolName}</div>}
+        {schoolName && (
+          <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{schoolName}</div>
+        )}
         <h1
           style={{
             fontSize: 20,
@@ -375,6 +365,7 @@ const ExamBuilder: React.FC = () => {
   const [subject, setSubject] = useState('')
   const [schoolName, setSchoolName] = useState('')
   const [duration, setDuration] = useState(120)
+  const [pageConfig, setPageConfig] = useState(defaultPageConfig)
   const [sections, setSections] = useState<PaperSection[]>([
     {
       id: genId(),
@@ -390,10 +381,13 @@ const ExamBuilder: React.FC = () => {
   const [pickerSectionId, setPickerSectionId] = useState<string | null>(null)
   const [autoSaving, setAutoSaving] = useState(false)
   const [autoSavedTime, setAutoSavedTime] = useState(0)
+  const [autoSaveError, setAutoSaveError] = useState(false)
   const isLoadedRef = useRef(false)
   const saveTimerRef = useRef<ReturnType<typeof setTimeout>>()
   const isSavingRef = useRef(false)
+  const pendingAutoSaveRef = useRef(false)
   const hideAutoSavedTimerRef = useRef<ReturnType<typeof setTimeout>>()
+  const saveExamRef = useRef<(isAuto: boolean) => Promise<void>>(async () => undefined)
 
   React.useEffect(() => {
     if (id) {
@@ -408,24 +402,20 @@ const ExamBuilder: React.FC = () => {
         setSubject(exam.subject)
         setSchoolName(exam.schoolName)
         setDuration(exam.duration)
+        setPageConfig(exam.pageConfig || defaultPageConfig)
         setSections(
-          exam.sections.map((s: any) => ({
+          exam.sections.map((s) => ({
             id: s.id,
             title: s.title,
             description: s.description,
-            questions: s.questions.map((sq: any) => {
-              const q = data.questionsMap[sq.questionId]
-              return {
-                id: sq.questionId,
-                type: q?.type || ('single_choice' as const),
-                content: q?.content || '',
-                options: q?.options || [],
-                correctAnswer: q?.correctAnswer || '',
-                blankAnswers: q?.blankAnswers || [],
-                explanation: q?.explanation || '',
-                score: sq.points || 0
-              }
-            })
+            questions: s.questions.map((sq) =>
+              createPaperQuestion(
+                sq.questionId,
+                sq.points || 0,
+                data.questionsMap[sq.questionId],
+                exam.subject || ''
+              )
+            )
           }))
         )
         isLoadedRef.current = true
@@ -444,7 +434,11 @@ const ExamBuilder: React.FC = () => {
     const newQ: PaperQuestion = {
       id: genId(),
       type,
+      subject,
+      chapter: '',
+      difficulty: 3,
       content: '',
+      contentImages: [],
       options:
         type === 'single_choice' || type === 'multiple_choice'
           ? ['A', 'B', 'C', 'D'].map((l) => ({ label: l, content: '' }))
@@ -452,6 +446,7 @@ const ExamBuilder: React.FC = () => {
       correctAnswer: type === 'multiple_choice' ? [] : '',
       blankAnswers: type === 'fill_blank' ? [''] : [],
       explanation: '',
+      tags: [],
       score: 5
     }
     setSections(
@@ -472,11 +467,16 @@ const ExamBuilder: React.FC = () => {
     const newQuestions: PaperQuestion[] = picked.map((q) => ({
       id: q.id,
       type: q.type,
+      subject: q.subject,
+      chapter: q.chapter,
+      difficulty: q.difficulty,
       content: q.content,
+      contentImages: q.contentImages,
       options: q.options,
       correctAnswer: q.correctAnswer,
       blankAnswers: q.blankAnswers,
       explanation: q.explanation,
+      tags: q.tags,
       score: points
     }))
     setSections(
@@ -511,43 +511,29 @@ const ExamBuilder: React.FC = () => {
   }
 
   const saveExam = async (isAuto: boolean) => {
-    if (isSavingRef.current) return
+    if (
+      isAuto &&
+      !examId &&
+      !title.trim() &&
+      sections.every((section) => section.questions.length === 0)
+    ) {
+      return
+    }
+    if (isSavingRef.current) {
+      if (isAuto) pendingAutoSaveRef.current = true
+      return
+    }
     isSavingRef.current = true
     if (!isAuto) setSaving(true)
     else setAutoSaving(true)
     try {
-      for (const section of sections) {
-        for (const q of section.questions) {
-          const existing = await window.electron.questions.getById(q.id)
-          const qData = {
-            type: q.type,
-            content: q.content,
-            options: q.options,
-            correctAnswer: q.correctAnswer,
-            blankAnswers: q.blankAnswers,
-            explanation: q.explanation,
-            score: q.score,
-            subject,
-            contentImages: [] as string[],
-            tags: [] as string[],
-            chapter: '',
-            difficulty: 3
-          }
-          if (existing) await window.electron.questions.update(q.id, qData)
-          else await window.electron.questions.create(qData)
-        }
-      }
       const storageSections: Section[] = sections.map((s, si) => ({
         id: s.id,
         title: s.title,
         description: s.description,
         sortOrder: si,
-        questions: s.questions.map(
-          (q, qi): SectionQuestion => ({
-            questionId: q.id,
-            displayOrder: qi,
-            points: q.score
-          })
+        questions: s.questions.map((question, questionIndex) =>
+          createSectionQuestion(question, questionIndex, subject)
         )
       }))
       const data = {
@@ -558,7 +544,7 @@ const ExamBuilder: React.FC = () => {
         duration,
         totalScore,
         sections: storageSections,
-        pageConfig: { ...defaultPageConfig }
+        pageConfig
       }
       let currentId = examId
       if (currentId) {
@@ -574,9 +560,6 @@ const ExamBuilder: React.FC = () => {
         }
       }
       if (currentId) {
-        const existingKeys = await window.electron.answerKeys.list()
-        const existing = existingKeys.find((k: any) => k.examId === currentId)
-        if (existing) await window.electron.answerKeys.delete(existing.id)
         const keySections = sections.map((s) => ({
           title: s.title,
           description: s.description,
@@ -598,7 +581,7 @@ const ExamBuilder: React.FC = () => {
             }
           })
         }))
-        await window.electron.answerKeys.create({
+        await window.electron.answerKeys.upsert({
           examId: currentId,
           examTitle: title || '未命名试卷',
           title: `${title || '未命名'}参考答案`,
@@ -607,20 +590,25 @@ const ExamBuilder: React.FC = () => {
         })
       }
       if (isAuto) {
+        setAutoSaveError(false)
         setAutoSavedTime(Date.now())
         if (hideAutoSavedTimerRef.current) clearTimeout(hideAutoSavedTimerRef.current)
         hideAutoSavedTimerRef.current = setTimeout(() => setAutoSavedTime(0), 3000)
       }
     } catch {
       if (!isAuto) message.error('保存失败')
+      else setAutoSaveError(true)
     } finally {
       isSavingRef.current = false
       if (!isAuto) setSaving(false)
       else setAutoSaving(false)
+      if (pendingAutoSaveRef.current) {
+        pendingAutoSaveRef.current = false
+        setTimeout(() => void saveExamRef.current(true), 0)
+      }
     }
   }
 
-  const saveExamRef = useRef(saveExam)
   useEffect(() => {
     saveExamRef.current = saveExam
   })
@@ -632,7 +620,7 @@ const ExamBuilder: React.FC = () => {
     return () => {
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
     }
-  }, [title, subtitle, subject, schoolName, duration, sections])
+  }, [title, subtitle, subject, schoolName, duration, sections, pageConfig])
 
   const handleSave = async () => {
     if (isSavingRef.current) {
@@ -691,7 +679,9 @@ const ExamBuilder: React.FC = () => {
           <Button icon={<ArrowLeftOutlined />} onClick={() => navigate('/exams')}>
             返回
           </Button>
-          <div style={{ width: 1, height: 20, background: 'var(--border-color)', margin: '0 4px' }} />
+          <div
+            style={{ width: 1, height: 20, background: 'var(--border-color)', margin: '0 4px' }}
+          />
           <Input
             placeholder="试卷标题"
             value={title}
@@ -755,6 +745,9 @@ const ExamBuilder: React.FC = () => {
               )}
               {!autoSaving && autoSavedTime > 0 && (
                 <span style={{ fontSize: 12, color: '#10b981' }}>✓ 已保存</span>
+              )}
+              {!autoSaving && autoSaveError && (
+                <span style={{ fontSize: 12, color: '#ef4444' }}>自动保存失败，请手动保存</span>
               )}
               <Button type="primary" onClick={handleSave} loading={saving}>
                 保存
@@ -920,7 +913,10 @@ const ExamBuilder: React.FC = () => {
                               padding: '5px 8px',
                               borderRadius: 6,
                               cursor: 'pointer',
-                              background: activeQuestionId === q.id ? 'var(--primary-light)' : 'var(--fill-quaternary, #fafafa)',
+                              background:
+                                activeQuestionId === q.id
+                                  ? 'var(--primary-light)'
+                                  : 'var(--fill-quaternary, #fafafa)',
                               border:
                                 activeQuestionId === q.id
                                   ? '1px solid #6ee7b7'
@@ -962,7 +958,9 @@ const ExamBuilder: React.FC = () => {
                                 ? q.content.replace(/\$[^$]*\$/g, '[公式]').slice(0, 25)
                                 : '（空题目）'}
                             </span>
-                            <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>{q.score}分</span>
+                            <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>
+                              {q.score}分
+                            </span>
                             <Popconfirm
                               title="删除？"
                               onConfirm={(e) => {
